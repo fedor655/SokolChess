@@ -1,0 +1,23 @@
+# systemd unit for a VPS: copy to /etc/systemd/system/sokol-chess.service, then
+#   sudo systemctl daemon-reload && sudo systemctl enable --now sokol-chess
+# The app lives in /opt/sokol-chess (folders dist/ and server/). nginx in front serves it to the internet.
+[Unit]
+Description=Sokol Chess (game server)
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/sokol-chess
+ExecStart=/usr/bin/env node /opt/sokol-chess/server/server.js
+Environment=PORT=8080
+Environment=HOST=127.0.0.1
+Restart=always
+RestartSec=3
+User=www-data
+Group=www-data
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

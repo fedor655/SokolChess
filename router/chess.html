@@ -1,0 +1,1193 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Шахматы · DIR-300</title>
+<style>body{margin:0;font-family:system-ui,Segoe UI,sans-serif;background:#12141c;color:#e8e6e0;display:flex;flex-direction:column;align-items:center;min-height:100vh}
+a.back{align-self:flex-start;margin:12px 16px 0;color:#8b8fa3;text-decoration:none;font-size:.9rem}
+h1{font-size:1.2rem;margin:6px 0 4px}
+p.sub{margin:0 0 14px;color:#8b8fa3;font-size:.85rem;text-align:center;padding:0 12px}
+#wrap{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;align-items:flex-start;padding:0 8px 16px}
+#bd{--z:min(94vw,480px);width:var(--z);height:var(--z);display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));border-radius:8px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.45);user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.s{position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer;min-width:0;min-height:0;overflow:hidden}
+.l{background:#eed7b0}.d{background:#b07d55}
+.la::before,.se::before,.ck::before{content:"";position:absolute;inset:0}
+.la::before{background:rgba(255,220,90,.38)}.se::before{background:rgba(255,214,70,.6)}
+.ck::before{background:radial-gradient(circle,rgba(255,40,30,.9),rgba(255,40,30,.4) 50%,transparent 75%)}
+.pc{position:relative;display:grid;place-items:center;font-size:calc(var(--z)/8*.8);line-height:1;pointer-events:none}
+.pc i{grid-area:1/1;font-style:normal}
+.pc .pf{text-shadow:0 0 1px rgba(0,0,0,.6)}
+.cr,.cf{position:absolute;font-size:calc(var(--z)/8*.17);opacity:.75;pointer-events:none;line-height:1}
+.cr{top:4%;left:5%}.cf{bottom:4%;right:6%}
+.l .cr,.l .cf{color:#b07d55}.d .cr,.d .cf{color:#eed7b0}
+.dot{position:absolute;width:28%;height:28%;border-radius:50%;background:rgba(20,90,40,.55);pointer-events:none}
+.ring{position:absolute;inset:5%;border-radius:50%;border:calc(var(--z)/8*.08) solid rgba(20,90,40,.55);pointer-events:none}
+#side{width:min(94vw,300px);box-sizing:border-box;background:#1d2030;border:1px solid #2e3350;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+#st{font-size:1.05rem;font-weight:600;min-height:1.4em}
+#inf{color:#8b8fa3;font-size:.8rem;min-height:1em;margin-top:-6px}
+label{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#8b8fa3;font-size:.85rem}
+select{background:#12141c;color:#e8e6e0;border:1px solid #2e3350;border-radius:8px;padding:6px 8px;font-size:.9rem;max-width:180px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+button{background:#3b6ea5;color:#fff;border:0;border-radius:8px;padding:9px 14px;font-size:.92rem;cursor:pointer}
+button:hover{background:#4a80ba}
+button.g2{background:#2a2f45}button.g2:hover{background:#343a55}
+#mv{max-height:220px;overflow:auto;font-size:.88rem;line-height:1.6;color:#cfd3e2}
+#mv em{color:#6a6f85;font-style:normal}
+#pr{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;gap:10px}
+#pr[hidden]{display:none}
+#pr button{width:76px;height:76px;padding:0;background:#eed7b0}
+#pr .pc{font-size:58px}
+footer{color:#6a6f85;font-size:.72rem;margin:4px 0 16px;text-align:center;max-width:360px;padding:0 12px}</style></head><body>
+<a class="back" href="index.html">← все игры</a>
+<h1>♞ Шахматы</h1>
+<p class="sub">робот Sokol — от новичка до 3500 · думает в твоём браузере, роутер только раздаёт страницу</p>
+<div id="wrap"><div id="bd"></div>
+<div id="side"><div id="st"></div><div id="inf"></div>
+<label>Сила робота <select id="lvl"></select></label>
+<label>Играю за <select id="col"><option value="0">белых</option><option value="1">чёрных</option><option value="2">случайно</option></select></label>
+<div class="row"><button id="new">Новая партия</button><button id="undo" class="g2" title="Ход назад">↶ Назад</button><button id="flip" class="g2" title="Перевернуть доску">⇅</button></div>
+<div id="mv"></div></div></div>
+<div id="pr" hidden></div>
+<footer>Работает прямо на роутере: страница лежит во флеше, сервер — uhttpd. Партия сохраняется в браузере.</footer>
+<script id="e-board">(function (S) {
+"use strict";
+const WHITE = 0, BLACK = 1;
+const PAWN = 1, KNIGHT = 2, BISHOP = 3, ROOK = 4, QUEEN = 5, KING = 6;
+const colorOf = p => p >> 3;
+const typeOf = p => p & 7;
+const makePiece = (type, color) => type | (color << 3);
+const onBoard = sq => (sq & 0x88) === 0;
+const fileOf = sq => sq & 7;
+const rankOf = sq => sq >> 4;
+const sq0x88 = (file, rank) => rank * 16 + file;
+const sqName = sq => "abcdefgh"[fileOf(sq)] + (rankOf(sq) + 1);
+const nameToSq = n => sq0x88(n.charCodeAt(0) - 97, n.charCodeAt(1) - 49);
+const KNIGHT_DIRS = [-33, -31, -18, -14, 14, 18, 31, 33];
+const BISHOP_DIRS = [-17, -15, 15, 17];
+const ROOK_DIRS = [-16, -1, 1, 16];
+const KING_DIRS = [-17, -16, -15, -1, 1, 15, 16, 17];
+const CR_WK = 1, CR_WQ = 2, CR_BK = 4, CR_BQ = 8;
+const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+const CASTLE_MASK = new Int8Array(128).fill(15);
+CASTLE_MASK[0] = 15 & ~CR_WQ; CASTLE_MASK[7] = 15 & ~CR_WK; CASTLE_MASK[4] = 15 & ~(CR_WK | CR_WQ);
+CASTLE_MASK[112] = 15 & ~CR_BQ; CASTLE_MASK[119] = 15 & ~CR_BK; CASTLE_MASK[116] = 15 & ~(CR_BK | CR_BQ);
+const PROMO_CHAR = { 2: "n", 3: "b", 4: "r", 5: "q" };
+const CHAR_PROMO = { n: 2, b: 3, r: 4, q: 5 };
+const Z = (() => {
+let s = 0x9e3779b9 >>> 0;
+const rnd = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; };
+const pLo = new Int32Array(16 * 128), pHi = new Int32Array(16 * 128);
+for (let i = 0; i < pLo.length; i++) { pLo[i] = rnd(); pHi[i] = rnd(); }
+const cLo = new Int32Array(16), cHi = new Int32Array(16);
+for (let i = 0; i < 16; i++) { cLo[i] = rnd(); cHi[i] = rnd(); }
+const eLo = new Int32Array(128), eHi = new Int32Array(128);
+for (let i = 0; i < 128; i++) { eLo[i] = rnd(); eHi[i] = rnd(); }
+return { pLo, pHi, cLo, cHi, eLo, eHi, sLo: rnd() | 0, sHi: rnd() | 0 };
+})();
+const mv = (from, to, promo, cap, ep, castle, dbl) => ({ from, to, promo, cap, ep, castle, dbl });
+class Board {
+constructor(fen) {
+this.sq = new Int8Array(128);
+this.turn = WHITE; this.castling = 0; this.ep = -1;
+this.halfmove = 0; this.fullmove = 1;
+this.kings = [-1, -1];
+this.hashLo = 0; this.hashHi = 0;
+this.history = [];
+this.setFen(fen || START_FEN);
+}
+setStart() { return this.setFen(START_FEN); }
+clone() {
+const b = Object.create(Board.prototype);
+b.sq = this.sq.slice(); b.turn = this.turn; b.castling = this.castling; b.ep = this.ep;
+b.halfmove = this.halfmove; b.fullmove = this.fullmove; b.kings = this.kings.slice();
+b.hashLo = this.hashLo; b.hashHi = this.hashHi;
+b.history = this.history.slice();
+return b;
+}
+setFen(fen) {
+this.sq = new Int8Array(128);
+this.kings = [-1, -1];
+const parts = fen.trim().split(/\s+/);
+const rows = parts[0].split("/");
+if (rows.length !== 8) throw new Error("bad FEN");
+for (let r = 0; r < 8; r++) {
+let f = 0;
+for (const ch of rows[7 - r]) {
+if (ch >= "1" && ch <= "8") { f += +ch; continue; }
+const color = ch === ch.toUpperCase() ? WHITE : BLACK;
+const t = { p: PAWN, n: KNIGHT, b: BISHOP, r: ROOK, q: QUEEN, k: KING }[ch.toLowerCase()];
+if (!t || f > 7) throw new Error("bad FEN");
+const s = sq0x88(f, r);
+this.sq[s] = makePiece(t, color);
+if (t === KING) this.kings[color] = s;
+f++;
+}
+}
+if (this.kings[0] < 0 || this.kings[1] < 0) throw new Error("FEN without king");
+this.turn = parts[1] === "b" ? BLACK : WHITE;
+this.castling = 0;
+for (const c of parts[2] || "-") this.castling |= c === "K" ? CR_WK : c === "Q" ? CR_WQ : c === "k" ? CR_BK : c === "q" ? CR_BQ : 0;
+this.ep = parts[3] && parts[3] !== "-" ? nameToSq(parts[3]) : -1;
+this.halfmove = parts[4] ? +parts[4] : 0;
+this.fullmove = parts[5] ? +parts[5] : 1;
+this.history = [];
+this.computeHash();
+return this;
+}
+toFen() {
+const rows = [];
+for (let r = 7; r >= 0; r--) {
+let row = "", empty = 0;
+for (let f = 0; f < 8; f++) {
+const p = this.sq[sq0x88(f, r)];
+if (!p) { empty++; continue; }
+if (empty) { row += empty; empty = 0; }
+const L = " pnbrqk"[typeOf(p)];
+row += colorOf(p) === WHITE ? L.toUpperCase() : L;
+}
+rows.push(row + (empty || ""));
+}
+let cr = "";
+if (this.castling & CR_WK) cr += "K";
+if (this.castling & CR_WQ) cr += "Q";
+if (this.castling & CR_BK) cr += "k";
+if (this.castling & CR_BQ) cr += "q";
+return `${rows.join("/")} ${this.turn ? "b" : "w"} ${cr || "-"} ${this.ep >= 0 ? sqName(this.ep) : "-"} ${this.halfmove} ${this.fullmove}`;
+}
+computeHash() {
+let lo = 0, hi = 0;
+for (let s = 0; s < 128; s++) {
+if (s & 0x88) continue;
+const p = this.sq[s];
+if (p) { lo ^= Z.pLo[s * 16 + p]; hi ^= Z.pHi[s * 16 + p]; }
+}
+lo ^= Z.cLo[this.castling]; hi ^= Z.cHi[this.castling];
+if (this.ep >= 0) { lo ^= Z.eLo[this.ep]; hi ^= Z.eHi[this.ep]; }
+if (this.turn === BLACK) { lo ^= Z.sLo; hi ^= Z.sHi; }
+this.hashLo = lo | 0; this.hashHi = hi | 0;
+}
+_xp(s, p) { this.hashLo ^= Z.pLo[s * 16 + p]; this.hashHi ^= Z.pHi[s * 16 + p]; }
+_xc(c) { this.hashLo ^= Z.cLo[c]; this.hashHi ^= Z.cHi[c]; }
+_xe(s) { this.hashLo ^= Z.eLo[s]; this.hashHi ^= Z.eHi[s]; }
+_xs() { this.hashLo ^= Z.sLo; this.hashHi ^= Z.sHi; }
+hashKey() { return (this.hashLo >>> 0).toString(36) + (this.hashHi >>> 0).toString(36); }
+isAttacked(sq, by) {
+const s = this.sq;
+if (by === WHITE) {
+if (!((sq - 17) & 0x88) && s[sq - 17] === 1) return true;
+if (!((sq - 15) & 0x88) && s[sq - 15] === 1) return true;
+} else {
+if (!((sq + 17) & 0x88) && s[sq + 17] === 9) return true;
+if (!((sq + 15) & 0x88) && s[sq + 15] === 9) return true;
+}
+const kn = KNIGHT | (by << 3), kg = KING | (by << 3);
+for (let i = 0; i < 8; i++) { const t = sq + KNIGHT_DIRS[i]; if (!(t & 0x88) && s[t] === kn) return true; }
+for (let i = 0; i < 8; i++) { const t = sq + KING_DIRS[i]; if (!(t & 0x88) && s[t] === kg) return true; }
+const bi = BISHOP | (by << 3), qu = QUEEN | (by << 3), ro = ROOK | (by << 3);
+for (let i = 0; i < 4; i++) {
+const d = BISHOP_DIRS[i];
+for (let t = sq + d; !(t & 0x88); t += d) { const p = s[t]; if (p) { if (p === bi || p === qu) return true; break; } }
+}
+for (let i = 0; i < 4; i++) {
+const d = ROOK_DIRS[i];
+for (let t = sq + d; !(t & 0x88); t += d) { const p = s[t]; if (p) { if (p === ro || p === qu) return true; break; } }
+}
+return false;
+}
+inCheck(color = this.turn) { return this.isAttacked(this.kings[color], color ^ 1); }
+genPseudo(out = [], capturesOnly = false) {
+const s = this.sq, us = this.turn, them = us ^ 1;
+for (let from = 0; from < 128; from++) {
+if (from & 0x88) { from += 7; continue; }
+const p = s[from];
+if (!p || (p >> 3) !== us) continue;
+const t = p & 7;
+if (t === PAWN) {
+const fwd = us === WHITE ? 16 : -16;
+const promoRank = us === WHITE ? 6 : 1;
+const one = from + fwd;
+if (!(one & 0x88) && !s[one]) {
+if (rankOf(from) === promoRank) this._promos(out, from, one, 0, capturesOnly);
+else if (!capturesOnly) {
+out.push(mv(from, one, 0, 0, false, 0, false));
+const two = one + fwd;
+if (rankOf(from) === (us === WHITE ? 1 : 6) && !s[two]) out.push(mv(from, two, 0, 0, false, 0, true));
+}
+}
+for (let k = 0; k < 2; k++) {
+const to = from + fwd + (k ? 1 : -1);
+if (to & 0x88) continue;
+const tp = s[to];
+if (tp && (tp >> 3) === them) {
+if (rankOf(from) === promoRank) this._promos(out, from, to, tp, false);
+else out.push(mv(from, to, 0, tp, false, 0, false));
+} else if (to === this.ep && !tp) {
+out.push(mv(from, to, 0, PAWN | (them << 3), true, 0, false));
+}
+}
+} else if (t === KNIGHT || t === KING) {
+const dirs = t === KNIGHT ? KNIGHT_DIRS : KING_DIRS;
+for (let i = 0; i < 8; i++) {
+const to = from + dirs[i];
+if (to & 0x88) continue;
+const tp = s[to];
+if (tp) { if ((tp >> 3) === them) out.push(mv(from, to, 0, tp, false, 0, false)); }
+else if (!capturesOnly) out.push(mv(from, to, 0, 0, false, 0, false));
+}
+if (t === KING && !capturesOnly) this._castles(out, us, them);
+} else {
+const dirs = t === BISHOP ? BISHOP_DIRS : t === ROOK ? ROOK_DIRS : KING_DIRS;
+for (let i = 0; i < dirs.length; i++) {
+const d = dirs[i];
+for (let to = from + d; !(to & 0x88); to += d) {
+const tp = s[to];
+if (!tp) { if (!capturesOnly) out.push(mv(from, to, 0, 0, false, 0, false)); continue; }
+if ((tp >> 3) === them) out.push(mv(from, to, 0, tp, false, 0, false));
+break;
+}
+}
+}
+}
+return out;
+}
+_promos(out, from, to, cap, queenOnly) {
+out.push(mv(from, to, QUEEN, cap, false, 0, false));
+if (queenOnly) return;
+out.push(mv(from, to, KNIGHT, cap, false, 0, false));
+out.push(mv(from, to, ROOK, cap, false, 0, false));
+out.push(mv(from, to, BISHOP, cap, false, 0, false));
+}
+_castles(out, us, them) {
+const s = this.sq;
+if (us === WHITE) {
+if ((this.castling & CR_WK) && !s[5] && !s[6] && !this.isAttacked(4, them) && !this.isAttacked(5, them) && !this.isAttacked(6, them))
+out.push(mv(4, 6, 0, 0, false, 1, false));
+if ((this.castling & CR_WQ) && !s[3] && !s[2] && !s[1] && !this.isAttacked(4, them) && !this.isAttacked(3, them) && !this.isAttacked(2, them))
+out.push(mv(4, 2, 0, 0, false, 2, false));
+} else {
+if ((this.castling & CR_BK) && !s[117] && !s[118] && !this.isAttacked(116, them) && !this.isAttacked(117, them) && !this.isAttacked(118, them))
+out.push(mv(116, 118, 0, 0, false, 1, false));
+if ((this.castling & CR_BQ) && !s[115] && !s[114] && !s[113] && !this.isAttacked(116, them) && !this.isAttacked(115, them) && !this.isAttacked(114, them))
+out.push(mv(116, 114, 0, 0, false, 2, false));
+}
+}
+legalMoves() {
+const legal = [];
+for (const m of this.genPseudo()) {
+this.makeMove(m);
+if (!this.isAttacked(this.kings[this.turn ^ 1], this.turn)) legal.push(m);
+this.unmakeMove();
+}
+return legal;
+}
+hasLegalMove() {
+for (const m of this.genPseudo()) {
+this.makeMove(m);
+const ok = !this.isAttacked(this.kings[this.turn ^ 1], this.turn);
+this.unmakeMove();
+if (ok) return true;
+}
+return false;
+}
+findMove(from, to, promo = 0) {
+return this.legalMoves().find(m => m.from === from && m.to === to && m.promo === (promo || 0)) || null;
+}
+isLegal(move) { return !!this.findMove(move.from, move.to, move.promo); }
+uci(m) { return sqName(m.from) + sqName(m.to) + (m.promo ? PROMO_CHAR[m.promo] : ""); }
+moveFromUci(u) {
+if (!u || u.length < 4) return null;
+return this.findMove(nameToSq(u.slice(0, 2)), nameToSq(u.slice(2, 4)), u.length > 4 ? CHAR_PROMO[u[4]] || 0 : 0);
+}
+makeMove(m) {
+const s = this.sq, us = this.turn;
+const h = { m, capSq: m.to, ep: this.ep, castling: this.castling, halfmove: this.halfmove, hashLo: this.hashLo, hashHi: this.hashHi };
+const p = s[m.from], t = p & 7;
+if (this.ep >= 0) this._xe(this.ep);
+if (m.ep) {
+const capSq = m.to + (us === WHITE ? -16 : 16);
+h.capSq = capSq;
+this._xp(capSq, s[capSq]);
+s[capSq] = 0;
+} else if (m.cap) this._xp(m.to, s[m.to]);
+this._xp(m.from, p);
+s[m.from] = 0;
+const placed = m.promo ? (m.promo | (us << 3)) : p;
+s[m.to] = placed;
+this._xp(m.to, placed);
+if (t === KING) this.kings[us] = m.to;
+if (m.castle) {
+const base = us === WHITE ? 0 : 112;
+const rf = base + (m.castle === 1 ? 7 : 0), rt = base + (m.castle === 1 ? 5 : 3);
+const rook = s[rf];
+this._xp(rf, rook); s[rf] = 0; s[rt] = rook; this._xp(rt, rook);
+}
+if (this.castling) {
+const c = this.castling & CASTLE_MASK[m.from] & CASTLE_MASK[m.to];
+if (c !== this.castling) { this._xc(this.castling); this._xc(c); this.castling = c; }
+}
+this.ep = m.dbl ? m.from + (us === WHITE ? 16 : -16) : -1;
+if (this.ep >= 0) this._xe(this.ep);
+this.halfmove = (t === PAWN || m.cap) ? 0 : this.halfmove + 1;
+if (us === BLACK) this.fullmove++;
+this.turn = us ^ 1;
+this._xs();
+this.history.push(h);
+}
+unmakeMove() {
+const h = this.history.pop(), m = h.m;
+const us = this.turn ^ 1, s = this.sq;
+this.turn = us;
+if (us === BLACK) this.fullmove--;
+const original = m.promo ? (PAWN | (us << 3)) : s[m.to];
+s[m.from] = original;
+s[m.to] = 0;
+if ((original & 7) === KING) this.kings[us] = m.from;
+if (m.ep) s[h.capSq] = m.cap;
+else if (m.cap) s[m.to] = m.cap;
+if (m.castle) {
+const base = us === WHITE ? 0 : 112;
+const rf = base + (m.castle === 1 ? 7 : 0), rt = base + (m.castle === 1 ? 5 : 3);
+s[rf] = s[rt]; s[rt] = 0;
+}
+this.ep = h.ep; this.castling = h.castling; this.halfmove = h.halfmove;
+this.hashLo = h.hashLo; this.hashHi = h.hashHi;
+}
+makeNullMove() {
+this.history.push({ m: null, ep: this.ep, halfmove: this.halfmove, hashLo: this.hashLo, hashHi: this.hashHi });
+if (this.ep >= 0) this._xe(this.ep);
+this.ep = -1;
+this.turn ^= 1;
+this._xs();
+this.halfmove++;
+}
+unmakeNullMove() {
+const h = this.history.pop();
+this.turn ^= 1;
+this.ep = h.ep; this.halfmove = h.halfmove;
+this.hashLo = h.hashLo; this.hashHi = h.hashHi;
+}
+repetitions() {
+const h = this.history, lim = Math.max(0, h.length - this.halfmove);
+let n = 0;
+for (let i = h.length - 2; i >= lim; i -= 2)
+if (h[i].hashLo === this.hashLo && h[i].hashHi === this.hashHi) n++;
+return n;
+}
+isInsufficientMaterial() {
+let minors = 0, others = 0, bishopColors = 0;
+for (let s = 0; s < 128; s++) {
+if (s & 0x88) { s += 7; continue; }
+const p = this.sq[s]; if (!p) continue;
+const t = p & 7;
+if (t === KING) continue;
+if (t === BISHOP) { minors++; bishopColors |= 1 << ((fileOf(s) + rankOf(s)) & 1); }
+else if (t === KNIGHT) minors++;
+else others++;
+}
+if (others) return false;
+if (minors <= 1) return true;
+let knights = 0;
+for (let s = 0; s < 128; s++) { if (s & 0x88) { s += 7; continue; } if ((this.sq[s] & 7) === KNIGHT) knights++; }
+return knights === 0 && bishopColors !== 3;
+}
+status() {
+if (!this.hasLegalMove()) return this.inCheck() ? { over: true, result: this.turn === WHITE ? "0-1" : "1-0", reason: "мат" } : { over: true, result: "1/2-1/2", reason: "пат" };
+if (this.halfmove >= 100) return { over: true, result: "1/2-1/2", reason: "правило 50 ходов" };
+if (this.repetitions() >= 2) return { over: true, result: "1/2-1/2", reason: "троекратное повторение" };
+if (this.isInsufficientMaterial()) return { over: true, result: "1/2-1/2", reason: "недостаточно материала" };
+return null;
+}
+}
+Object.assign(S, {
+WHITE, BLACK, PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING, START_FEN,
+colorOf, typeOf, makePiece, onBoard, fileOf, rankOf, sq0x88, sqName, nameToSq,
+CR_WK, CR_WQ, CR_BK, CR_BQ, Board,
+});
+})(typeof globalThis !== "undefined" ? (globalThis.Sokol = globalThis.Sokol || {}) : (self.Sokol = self.Sokol || {}));</script>
+<script id="e-eval">(function (S) {
+"use strict";
+const { WHITE, PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING } = S;
+const MG_VAL = [0, 82, 337, 365, 477, 1025, 0];
+const EG_VAL = [0, 94, 281, 297, 512, 936, 0];
+const PIECE_VALUE = [0, 100, 320, 330, 500, 900, 20000];
+const MG = [null,
+[0,0,0,0,0,0,0,0,98,134,61,95,68,126,34,-11,-6,7,26,31,65,56,25,-20,-14,13,6,21,23,12,17,-23,-27,-2,-5,12,17,6,10,-25,-26,-4,-4,-10,3,3,33,-12,-35,-1,-20,-23,-15,24,38,-22,0,0,0,0,0,0,0,0],
+[-167,-89,-34,-49,61,-97,-15,-107,-73,-41,72,36,23,62,7,-17,-47,60,37,65,84,129,73,44,-9,17,19,53,37,69,18,22,-13,4,16,13,28,19,21,-8,-23,-9,12,10,19,17,25,-16,-29,-53,-12,-3,-1,18,-14,-19,-105,-21,-58,-33,-17,-28,-19,-23],
+[-29,4,-82,-37,-25,-42,7,-8,-26,16,-18,-13,30,59,18,-47,-16,37,43,40,35,50,37,-2,-4,5,19,50,37,37,7,-2,-6,13,13,26,34,12,10,4,0,15,15,15,14,27,18,10,4,15,16,0,7,21,33,1,-33,-3,-14,-21,-13,-12,-39,-21],
+[32,42,32,51,63,9,31,43,27,32,58,62,80,67,26,44,-5,19,26,36,17,45,61,16,-24,-11,7,26,24,35,-8,-20,-36,-26,-12,-1,9,-7,6,-23,-45,-25,-16,-17,3,0,-5,-33,-44,-16,-20,-9,-1,11,-6,-71,-19,-13,1,17,16,7,-37,-26],
+[-28,0,29,12,59,44,43,45,-24,-39,-5,1,-16,57,28,54,-13,-17,7,8,29,56,47,57,-27,-27,-16,-16,-1,17,-2,1,-9,-26,-9,-10,-2,-4,3,-3,-14,2,-11,-2,-5,2,14,5,-35,-8,11,2,8,15,-3,1,-1,-18,-9,10,-15,-25,-31,-50],
+[-65,23,16,-15,-56,-34,2,13,29,-1,-20,-7,-8,-4,-38,-29,-9,24,2,-16,-20,6,22,-22,-17,-20,-12,-27,-30,-25,-14,-36,-49,-1,-27,-39,-46,-44,-33,-51,-14,-14,-22,-46,-44,-30,-15,-27,1,7,-8,-64,-43,-16,9,8,-15,36,12,-54,8,-28,24,14],
+];
+const EG = [null,
+[0,0,0,0,0,0,0,0,178,173,158,134,147,132,165,187,94,100,85,67,56,53,82,84,32,24,13,5,-2,4,17,17,13,9,-3,-7,-7,-8,3,-1,4,7,-6,1,0,-5,-1,-8,13,8,8,10,13,0,2,-7,0,0,0,0,0,0,0,0],
+[-58,-38,-13,-28,-31,-27,-63,-99,-25,-8,-25,-2,-9,-25,-24,-52,-24,-20,10,9,-1,-9,-19,-41,-17,3,22,22,22,11,8,-18,-18,-6,16,25,16,17,4,-18,-23,-3,-1,15,10,-3,-20,-22,-42,-20,-10,-5,-2,-20,-23,-44,-29,-51,-23,-15,-22,-18,-50,-64],
+[-14,-21,-11,-8,-7,-9,-17,-24,-8,-4,7,-12,-3,-13,-4,-14,2,-8,0,-1,-2,6,0,4,-3,9,12,9,14,10,3,2,-6,3,13,19,7,10,-3,-9,-12,-3,8,10,13,3,-7,-15,-14,-18,-7,-1,4,-9,-15,-27,-23,-9,-23,-5,-9,-16,-5,-17],
+[13,10,18,15,12,12,8,5,11,13,13,11,-3,3,8,3,7,7,7,5,4,-3,-5,-3,4,3,13,1,2,1,-1,2,3,5,8,4,-5,-6,-8,-11,-4,0,-5,-1,-7,-12,-8,-16,-6,-6,0,2,-9,-9,-11,-3,-9,2,3,-1,-5,-13,4,-20],
+[-9,22,22,27,27,19,10,20,-17,20,32,41,58,25,30,0,-20,6,9,49,47,35,19,9,3,22,24,45,57,40,57,36,-18,28,19,47,31,34,39,23,-16,-27,15,6,9,17,10,5,-22,-23,-30,-16,-16,-23,-36,-32,-33,-28,-22,-43,-5,-32,-20,-41],
+[-74,-35,-18,-18,-11,15,4,-17,-12,17,14,17,17,38,23,11,10,17,23,15,20,45,44,13,-8,22,24,27,26,33,26,3,-18,-4,21,24,27,23,9,-11,-19,-3,11,21,23,16,7,-9,-27,-11,4,13,14,4,-5,-17,-53,-34,-21,-11,-28,-14,-24,-43],
+];
+const PHASE = [0, 0, 1, 1, 2, 4, 0];
+const PMG = new Int16Array(16 * 128), PEG = new Int16Array(16 * 128);
+for (let t = 1; t <= 6; t++) for (let c = 0; c < 2; c++) for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+const sq = r * 16 + f, i = c === WHITE ? (7 - r) * 8 + f : r * 8 + f, p = t | (c << 3), sign = c === WHITE ? 1 : -1;
+PMG[p * 128 + sq] = sign * (MG_VAL[t] + MG[t][i]);
+PEG[p * 128 + sq] = sign * (EG_VAL[t] + EG[t][i]);
+}
+const CENTER_DIST = new Int8Array(128);
+for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++)
+CENTER_DIST[r * 16 + f] = Math.max(3 - f, f - 4) + Math.max(3 - r, r - 4);
+function evaluate(b) {
+const s = b.sq;
+let mg = 0, eg = 0, phase = 0;
+let wB = 0, bB = 0, wMat = 0, bMat = 0, wPawns = 0, bPawns = 0;
+for (let sq = 0; sq < 120; sq++) {
+if (sq & 0x88) { sq += 7; continue; }
+const p = s[sq];
+if (!p) continue;
+const k = p * 128 + sq, t = p & 7;
+mg += PMG[k]; eg += PEG[k];
+phase += PHASE[t];
+if (p < 8) { if (t === BISHOP) wB++; if (t === PAWN) wPawns++; else if (t !== KING) wMat += PIECE_VALUE[t]; }
+else { if (t === BISHOP) bB++; if (t === PAWN) bPawns++; else if (t !== KING) bMat += PIECE_VALUE[t]; }
+}
+if (wB >= 2) { mg += 30; eg += 50; }
+if (bB >= 2) { mg -= 30; eg -= 50; }
+if (phase > 24) phase = 24;
+let white = ((mg * phase + eg * (24 - phase)) / 24) | 0;
+if (!bPawns && !bMat && wMat >= 500) white += mopUp(b.kings[1], b.kings[0]);
+else if (!wPawns && !wMat && bMat >= 500) white -= mopUp(b.kings[0], b.kings[1]);
+white += b.turn === WHITE ? 10 : -10; // tempo
+return b.turn === WHITE ? white : -white;
+}
+function mopUp(loser, winner) {
+const df = Math.abs((loser & 7) - (winner & 7)), dr = Math.abs((loser >> 4) - (winner >> 4));
+return 300 + CENTER_DIST[loser] * 12 + (14 - (df + dr)) * 6;
+}
+Object.assign(S, { evaluate, PIECE_VALUE });
+})(typeof globalThis !== "undefined" ? globalThis.Sokol : self.Sokol);</script>
+<script id="e-search">(function (S) {
+"use strict";
+const { evaluate, PIECE_VALUE, QUEEN } = S;
+const INF = 32000, MATE = 31000, MATE_BOUND = MATE - 1000;
+const isMate = s => s > MATE_BOUND || s < -MATE_BOUND;
+const EXACT = 1, LOWER = 2, UPPER = 3;
+const enc = m => m.from | (m.to << 7) | (m.promo << 14);
+const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+class Searcher {
+constructor(ttBits = 20) {
+const n = 1 << ttBits;
+this.mask = n - 1;
+this.tKey = new Int32Array(n); this.tMove = new Int32Array(n);
+this.tScore = new Int16Array(n); this.tDepth = new Int8Array(n); this.tFlag = new Int8Array(n);
+this.killers = new Int32Array(256 * 2);
+this.hist = new Int32Array(128 * 128);
+this.nodes = 0; this.stopped = false; this.deadline = 0;
+}
+clear() { this.tFlag.fill(0); this.hist.fill(0); this.killers.fill(0); }
+stop() { this.stopped = true; }
+_tick() {
+if ((++this.nodes & 2047) === 0 && this.deadline && now() >= this.deadline) this.stopped = true;
+return this.stopped;
+}
+_store(b, depth, score, flag, move, ply) {
+const i = b.hashLo & this.mask;
+if (score > MATE_BOUND) score += ply; else if (score < -MATE_BOUND) score -= ply;
+this.tKey[i] = b.hashHi; this.tMove[i] = move; this.tScore[i] = score; this.tDepth[i] = depth; this.tFlag[i] = flag;
+}
+_order(b, moves, ttMove, ply) {
+const k0 = this.killers[ply * 2], k1 = this.killers[ply * 2 + 1];
+for (let i = 0; i < moves.length; i++) {
+const m = moves[i], e = enc(m);
+let sc;
+if (e === ttMove) sc = 1e8;
+else if (m.cap) sc = 1e7 + PIECE_VALUE[m.cap & 7] * 10 - (b.sq[m.from] & 7);
+else if (m.promo) sc = m.promo === QUEEN ? 9e6 : -1e6;
+else if (e === k0) sc = 8e6;
+else if (e === k1) sc = 7e6;
+else sc = this.hist[m.from * 128 + m.to];
+m.sc = sc;
+}
+moves.sort((a, c) => c.sc - a.sc);
+}
+_hasPieces(b) {
+const s = b.sq, us = b.turn;
+for (let sq = 0; sq < 120; sq++) {
+if (sq & 0x88) { sq += 7; continue; }
+const p = s[sq];
+if (p && (p >> 3) === us && (p & 7) > 1 && (p & 7) < 6) return true;
+}
+return false;
+}
+quiesce(b, alpha, beta, ply) {
+if (this._tick()) return 0;
+const stand = evaluate(b);
+if (ply >= 120 || stand >= beta) return stand;
+if (stand > alpha) alpha = stand;
+const moves = b.genPseudo([], true);
+this._order(b, moves, 0, 0);
+let best = stand;
+for (let i = 0; i < moves.length; i++) {
+const m = moves[i];
+if (!m.promo && stand + PIECE_VALUE[m.cap & 7] + 200 <= alpha) continue; // delta pruning
+b.makeMove(m);
+if (b.isAttacked(b.kings[b.turn ^ 1], b.turn)) { b.unmakeMove(); continue; }
+const s = -this.quiesce(b, -beta, -alpha, ply + 1);
+b.unmakeMove();
+if (this.stopped) return 0;
+if (s > best) { best = s; if (s > alpha) { alpha = s; if (s >= beta) break; } }
+}
+return best;
+}
+negamax(b, depth, alpha, beta, ply, canNull) {
+if (this._tick()) return 0;
+if (b.halfmove >= 100 || b.repetitions() > 0) return 0;
+if (ply >= 120) return evaluate(b);
+if (alpha < -MATE + ply) alpha = -MATE + ply;
+if (beta > MATE - ply - 1) beta = MATE - ply - 1;
+if (alpha >= beta) return alpha;
+const inCheck = b.inCheck();
+if (inCheck) depth++;
+if (depth <= 0) return this.quiesce(b, alpha, beta, ply);
+const ti = b.hashLo & this.mask;
+let ttMove = 0;
+if (this.tFlag[ti] && this.tKey[ti] === b.hashHi) {
+ttMove = this.tMove[ti];
+if (this.tDepth[ti] >= depth) {
+let s = this.tScore[ti];
+if (s > MATE_BOUND) s -= ply; else if (s < -MATE_BOUND) s += ply;
+const f = this.tFlag[ti];
+if (f === EXACT || (f === LOWER && s >= beta) || (f === UPPER && s <= alpha)) return s;
+}
+}
+const pvNode = beta - alpha > 1;
+if (!inCheck && !pvNode && !isMate(beta)) {
+const ev = evaluate(b);
+if (depth <= 3 && ev - 110 * depth >= beta) return ev; // reverse futility
+if (canNull && depth >= 3 && ev >= beta && this._hasPieces(b)) {
+const R = depth >= 7 ? 3 : 2;
+b.makeNullMove();
+const s = -this.negamax(b, depth - 1 - R, -beta, -beta + 1, ply + 1, false);
+b.unmakeNullMove();
+if (this.stopped) return 0;
+if (s >= beta) return s > MATE_BOUND ? beta : s;
+}
+}
+const moves = b.genPseudo();
+this._order(b, moves, ttMove, ply);
+const alpha0 = alpha;
+let best = -INF, bestMove = 0, legal = 0;
+for (let i = 0; i < moves.length; i++) {
+const m = moves[i];
+b.makeMove(m);
+if (b.isAttacked(b.kings[b.turn ^ 1], b.turn)) { b.unmakeMove(); continue; }
+legal++;
+const quiet = !m.cap && !m.promo;
+let s;
+if (legal === 1) s = -this.negamax(b, depth - 1, -beta, -alpha, ply + 1, true);
+else {
+let r = 0;
+if (depth >= 3 && legal > 3 && quiet && !inCheck && !b.inCheck()) r = legal > 8 && depth >= 5 ? 2 : 1;
+s = -this.negamax(b, depth - 1 - r, -alpha - 1, -alpha, ply + 1, true);
+if (s > alpha && r) s = -this.negamax(b, depth - 1, -alpha - 1, -alpha, ply + 1, true);
+if (s > alpha && s < beta) s = -this.negamax(b, depth - 1, -beta, -alpha, ply + 1, true);
+}
+b.unmakeMove();
+if (this.stopped) return 0;
+if (s > best) {
+best = s; bestMove = enc(m);
+if (s > alpha) {
+alpha = s;
+if (s >= beta) {
+if (quiet) {
+const e = enc(m);
+if (this.killers[ply * 2] !== e) { this.killers[ply * 2 + 1] = this.killers[ply * 2]; this.killers[ply * 2] = e; }
+const hi = m.from * 128 + m.to;
+this.hist[hi] += depth * depth;
+if (this.hist[hi] > 1e6) for (let j = 0; j < this.hist.length; j++) this.hist[j] >>= 1;
+}
+break;
+}
+}
+}
+}
+if (!legal) return inCheck ? -MATE + ply : 0;
+this._store(b, depth, best, best >= beta ? LOWER : best > alpha0 ? EXACT : UPPER, bestMove, ply);
+return best;
+}
+pvFrom(b, maxLen = 12) {
+const pv = [];
+for (let n = 0; n < maxLen; n++) {
+const i = b.hashLo & this.mask;
+if (!this.tFlag[i] || this.tKey[i] !== b.hashHi || !this.tMove[i]) break;
+const e = this.tMove[i];
+const m = b.legalMoves().find(x => enc(x) === e);
+if (!m) break;
+pv.push(m); b.makeMove(m);
+if (b.repetitions() > 0) break;
+}
+for (let n = pv.length; n > 0; n--) b.unmakeMove();
+return pv;
+}
+search(b, lim = {}) {
+this.stopped = false; this.nodes = 0;
+const t0 = now();
+this.deadline = lim.timeMs ? t0 + lim.timeMs : 0;
+const maxDepth = Math.min(lim.maxDepth || 64, 99), multipv = Math.max(1, lim.multipv || 1);
+const root = b.legalMoves();
+if (!root.length) return { bestMove: null, score: b.inCheck() ? -MATE : 0, pv: [], depth: 0, nodes: 0, lines: [] };
+if (root.length === 1 && !lim.forceSearch) return { bestMove: root[0], score: 0, pv: [root[0]], depth: 0, nodes: 0, lines: [{ move: root[0], score: 0, pv: [root[0]] }] };
+let lines = root.map(m => ({ move: m, score: -INF }));
+let done = null, depthDone = 0;
+for (let depth = 1; depth <= maxDepth; depth++) {
+lines.sort((a, c) => c.score - a.score);
+const res = [];
+for (let i = 0; i < lines.length; i++) {
+const m = lines[i].move;
+b.makeMove(m);
+let s;
+if (res.length < multipv) s = -this.negamax(b, depth - 1, -INF, INF, 1, true);
+else {
+const kth = res.map(r => r.score).sort((a, c) => c - a)[multipv - 1];
+s = -this.negamax(b, depth - 1, -kth - 1, -kth, 1, true);
+if (s > kth && !this.stopped) s = -this.negamax(b, depth - 1, -INF, -kth, 1, true);
+}
+b.unmakeMove();
+if (this.stopped) break;
+res.push({ move: m, score: s });
+}
+if (this.stopped && !res.length) break;
+res.sort((a, c) => c.score - a.score);
+if (this.stopped) {
+if (done && res[0].move !== done[0].move && res[0].score > (res.find(r => r.move === done[0].move) || { score: -INF }).score)
+done = [res[0], ...done.filter(r => r.move !== res[0].move)];
+break;
+}
+lines = res;
+done = res; depthDone = depth;
+const best = res[0];
+if (lim.onInfo) {
+b.makeMove(best.move);
+const pv = [best.move, ...this.pvFrom(b, 10)];
+b.unmakeMove();
+lim.onInfo({ depth, score: best.score, nodes: this.nodes, timeMs: Math.round(now() - t0), pv });
+}
+if (isMate(best.score) && MATE - Math.abs(best.score) <= depth) break;
+if (this.deadline && now() - t0 > (this.deadline - t0) * 0.55) break; // next iteration won't finish
+}
+if (!done) done = root.map(m => ({ move: m, score: 0 }));
+const out = done.slice(0, multipv).map(r => {
+b.makeMove(r.move);
+const pv = [r.move, ...this.pvFrom(b, 12)];
+b.unmakeMove();
+return { move: r.move, score: r.score, pv };
+});
+return { bestMove: out[0].move, score: out[0].score, pv: out[0].pv, depth: depthDone, nodes: this.nodes, timeMs: Math.round(now() - t0), lines: out };
+}
+scoreAllMoves(b, depth, timeMs) {
+this.stopped = false; this.nodes = 0;
+const t0 = now();
+this.deadline = timeMs ? t0 + timeMs : 0;
+const scored = b.legalMoves().map(m => ({ move: m, score: 0 }));
+for (let d = 1; d <= depth; d++) {
+const next = [];
+for (const e of scored) {
+b.makeMove(e.move);
+const s = -this.negamax(b, d - 1, -INF, INF, 1, true);
+b.unmakeMove();
+if (this.stopped) break;
+next.push({ move: e.move, score: s });
+}
+if (this.stopped) break;
+for (let i = 0; i < next.length; i++) scored[i].score = next[i].score;
+scored.sort((a, c) => c.score - a.score);
+if (this.deadline && now() - t0 > (this.deadline - t0) * 0.5) break;
+}
+return scored;
+}
+}
+Object.assign(S, { Searcher, INF, MATE, MATE_BOUND, isMateScore: isMate, encodeMove: enc });
+})(typeof globalThis !== "undefined" ? globalThis.Sokol : self.Sokol);</script>
+<script id="e-notation">(function (S) {
+"use strict";
+const { PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING, typeOf, fileOf, rankOf, sqName, nameToSq } = S;
+const STYLE_USER = 0, STYLE_INTL = 1, STYLE_RU = 2;
+const LETTERS = [
+["", "", "K", "B", "R", "Q", "K^"],
+["", "", "N", "B", "R", "Q", "K"],
+["", "", "К", "С", "Л", "Ф", "Кр"],
+];
+const STYLE_NAMES = ["Моя (K — конь, K^ — король)", "Международная (N, K)", "Русская (К, С, Л, Ф, Кр)"];
+const PIECE_NAME = ["", "пешка", "конь", "слон", "ладья", "ферзь", "король"];
+const PIECE_NAME_ACC = ["", "пешку", "коня", "слона", "ладью", "ферзя", "короля"];
+const pieceLetter = (type, style) => LETTERS[style][type];
+function toSan(b, m, style = STYLE_USER, withCheck = true) {
+let s;
+if (m.castle) s = m.castle === 1 ? "O-O" : "O-O-O";
+else {
+const piece = b.sq[m.from], type = typeOf(piece), cap = m.cap || m.ep;
+if (type === PAWN) {
+s = (cap ? "abcdefgh"[fileOf(m.from)] + "x" : "") + sqName(m.to);
+if (m.promo) s += "=" + pieceLetter(m.promo, style);
+} else {
+s = pieceLetter(type, style);
+let ambig = false, sameFile = false, sameRank = false;
+for (const o of b.legalMoves()) {
+if (o.to !== m.to || o.from === m.from || b.sq[o.from] !== piece) continue;
+ambig = true;
+if (fileOf(o.from) === fileOf(m.from)) sameFile = true;
+if (rankOf(o.from) === rankOf(m.from)) sameRank = true;
+}
+if (ambig) s += !sameFile ? "abcdefgh"[fileOf(m.from)] : !sameRank ? String(rankOf(m.from) + 1) : sqName(m.from);
+s += (cap ? "x" : "") + sqName(m.to);
+}
+}
+if (withCheck) {
+b.makeMove(m);
+if (b.inCheck()) s += b.hasLegalMove() ? "+" : "#";
+b.unmakeMove();
+}
+return s;
+}
+function parseSan(b, san) {
+let s = String(san).replace(/[+#!?]/g, "").trim();
+if (!s) return null;
+const legal = b.legalMoves();
+if (/^[O0]-[O0]-[O0]$/.test(s)) return legal.find(m => m.castle === 2) || null;
+if (/^[O0]-[O0]$/.test(s)) return legal.find(m => m.castle === 1) || null;
+let promo = 0;
+const pm = s.match(/([a-h][18])=?([NBRQ])$/);
+if (pm) { promo = { N: KNIGHT, B: BISHOP, R: ROOK, Q: QUEEN }[pm[2]]; s = s.slice(0, s.length - pm[0].length) + pm[1]; }
+let type = PAWN;
+if (/^[NBRQK]/.test(s)) { type = { N: KNIGHT, B: BISHOP, R: ROOK, Q: QUEEN, K: KING }[s[0]]; s = s.slice(1); }
+s = s.replace("x", "");
+if (!/[a-h][1-8]$/.test(s)) return null;
+const to = nameToSq(s.slice(-2)), dis = s.slice(0, -2);
+return legal.find(m => m.to === to && typeOf(b.sq[m.from]) === type && m.promo === promo &&
+[...dis].every(ch => (ch >= "a" && ch <= "h") ? fileOf(m.from) === ch.charCodeAt(0) - 97 : rankOf(m.from) === +ch - 1)) || null;
+}
+function formatLine(start, moves, style = STYLE_USER, maxPlies = 10) {
+const b = start.clone();
+let out = "", first = true;
+for (let i = 0; i < moves.length && i < maxPlies; i++) {
+const x = moves[i];
+const m = typeof x === "string" ? b.moveFromUci(x) : x && b.findMove(x.from, x.to, x.promo);
+if (!m) break;
+if (b.turn === 0) out += b.fullmove + ". ";
+else if (first) out += b.fullmove + "… ";
+out += toSan(b, m, style) + " ";
+b.makeMove(m);
+first = false;
+}
+return out.trim();
+}
+function scoreText(cpWhite) {
+if (Math.abs(cpWhite) > S.MATE_BOUND) {
+const n = Math.ceil((S.MATE - Math.abs(cpWhite)) / 2);
+return (cpWhite > 0 ? "#" : "−#") + n;
+}
+const v = (cpWhite / 100).toFixed(2);
+return cpWhite > 0 ? "+" + v : cpWhite < 0 ? "−" + v.slice(1) : "0.00";
+}
+Object.assign(S, { STYLE_USER, STYLE_INTL, STYLE_RU, STYLE_NAMES, PIECE_NAME, PIECE_NAME_ACC, pieceLetter, toSan, parseSan, formatLine, scoreText });
+})(typeof globalThis !== "undefined" ? globalThis.Sokol : self.Sokol);</script>
+<script id="e-book">(function (S) {
+S.BOOK_DATA = [
+"Королевский пешечный дебют|e4|",
+"Ферзевый пешечный дебют|d4|",
+"Английское начало|c4|",
+"Дебют Рети|Nf3|",
+"Дебют Берда|f4|Nf6 Nf3 g6 e3 Bg7 b3 d6 Bb2 O-O Be2",
+"Дебют Ларсена|b3|e5 Bb2 Nc6 e3 d5 Bb5 Bd6",
+"Дебют Сокольского|b4|e5 Bb2 Bxb4 Bxe5 Nf6 Nf3 O-O",
+"Открытая игра|e4 e5|",
+"Дебют королевского коня|e4 e5 Nf3|",
+"Дебют королевского коня|e4 e5 Nf3 Nc6|",
+"Итальянская партия|e4 e5 Nf3 Nc6 Bc4|",
+"Итальянская партия: Джуоко пиано|e4 e5 Nf3 Nc6 Bc4 Bc5|c3 Nf6 d3 d6 O-O O-O Re1 a6 a4",
+"Итальянская партия: Джуоко пьяниссимо|e4 e5 Nf3 Nc6 Bc4 Bc5 d3|Nf6 c3 d6 O-O O-O Re1 a6",
+"Итальянская партия: Главный вариант|e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d4|exd4 cxd4 Bb4+ Bd2 Bxd2+ Nbxd2 d5 exd5 Nxd5",
+"Гамбит Эванса|e4 e5 Nf3 Nc6 Bc4 Bc5 b4|Bxb4 c3 Ba5 d4 exd4 O-O",
+"Защита двух коней|e4 e5 Nf3 Nc6 Bc4 Nf6|d3 Be7 O-O O-O Re1 d6 c3",
+"Защита двух коней: Атака конём на g5|e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5|d5 exd5 Na5 Bb5+ c6 dxc6 bxc6 Be2 h6 Nf3 e4 Ne5",
+"Венгерская защита|e4 e5 Nf3 Nc6 Bc4 Be7|d4 d6",
+"Испанская партия|e4 e5 Nf3 Nc6 Bb5|",
+"Испанская партия: Закрытый вариант|e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7|Re1 b5 Bb3 d6 c3 O-O h3 Na5 Bc2 c5 d4 Qc7",
+"Испанская партия: Анти-Маршалл|e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 O-O a4|b4",
+"Испанская партия: Атака Маршалла|e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 O-O c3 d5|exd5 Nxd5 Nxe5 Nxe5 Rxe5 c6",
+"Испанская партия: Берлинская защита|e4 e5 Nf3 Nc6 Bb5 Nf6|O-O Nxe4 d4 Nd6 Bxc6 dxc6 dxe5 Nf5 Qxd8+ Kxd8",
+"Испанская партия: Берлинская защита|e4 e5 Nf3 Nc6 Bb5 Nf6 d3|Bc5 c3 O-O O-O d6",
+"Испанская партия: Разменный вариант|e4 e5 Nf3 Nc6 Bb5 a6 Bxc6|dxc6 O-O f6 d4",
+"Испанская партия: Открытый вариант|e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Nxe4|d4 b5 Bb3 d5 dxe5 Be6",
+"Шотландская партия|e4 e5 Nf3 Nc6 d4|exd4 Nxd4 Nf6 Nxc6 bxc6 e5 Qe7 Qe2 Nd5 c4",
+"Шотландская партия|e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5|Be3 Qf6 c3 Nge7 Bc4",
+"Шотландский гамбит|e4 e5 Nf3 Nc6 d4 exd4 Bc4|Bc5 c3 Nf6 cxd4 Bb4+ Bd2",
+"Русская партия (защита Петрова)|e4 e5 Nf3 Nf6|Nxe5 d6 Nf3 Nxe4 d4 d5 Bd3 Nc6 O-O Be7",
+"Русская партия (защита Петрова)|e4 e5 Nf3 Nf6 d4|Nxe4 Bd3 d5 Nxe5 Nd7 Nxd7 Bxd7 O-O",
+"Защита Филидора|e4 e5 Nf3 d6|d4 Nf6 Nc3 Nbd7 Bc4 Be7 O-O O-O",
+"Королевский гамбит|e4 e5 f4|exf4 Nf3 g5 h4 g4 Ne5",
+"Королевский гамбит|e4 e5 f4 exf4 Nf3 d6|d4 g5",
+"Отказанный королевский гамбит|e4 e5 f4 Bc5|Nf3 d6 c3",
+"Венская партия|e4 e5 Nc3|Nf6 f4 d5 fxe5 Nxe4 Nf3 Be7",
+"Венская партия|e4 e5 Nc3 Nc6|Bc4 Bc5 Qg4",
+"Партия четырёх коней|e4 e5 Nf3 Nc6 Nc3 Nf6|Bb5 Bb4 O-O O-O d3 d6",
+"Партия четырёх коней: Шотландский вариант|e4 e5 Nf3 Nc6 Nc3 Nf6 d4|exd4 Nxd4 Bb4 Nxc6 bxc6 Bd3 d5 exd5 cxd5 O-O O-O",
+"Дебют Понциани|e4 e5 Nf3 Nc6 c3|Nf6 d4 Nxe4 d5 Ne7 Nxe5 Ng6",
+"Центральный дебют|e4 e5 d4 exd4|Qxd4 Nc6 Qe3 Nf6 Nc3 Bb4 Bd2 O-O O-O-O Re8",
+"Дебют слона|e4 e5 Bc4|Nf6 d3 c6 Nf3 d5 Bb3 Bd6",
+"Сицилианская защита|e4 c5|",
+"Сицилианская защита: Открытый вариант|e4 c5 Nf3 d6 d4 cxd4 Nxd4|",
+"Сицилианская защита: Вариант Найдорфа|e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6|Be3 e5 Nb3 Be6 f3 Be7 Qd2 O-O O-O-O",
+"Сицилианская защита: Вариант Найдорфа|e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bg5|e6 f4 Be7 Qf3 Qc7 O-O-O Nbd7",
+"Сицилианская защита: Вариант Найдорфа|e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be2|e5 Nb3 Be7 O-O O-O",
+"Сицилианская защита: Вариант дракона|e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6|Be3 Bg7 f3 O-O Qd2 Nc6 Bc4 Bd7 O-O-O",
+"Сицилианская защита: Классический вариант|e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 Nc6|",
+"Сицилианская защита: Атака Рихтера — Раузера|e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 Nc6 Bg5|e6 Qd2 Be7 O-O-O O-O",
+"Сицилианская защита: Схевенингенский вариант|e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 e6|Be2 Be7 O-O O-O f4 Nc6",
+"Сицилианская защита: Вариант Свешникова|e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5|Ndb5 d6 Bg5 a6 Na3 b5 Bxf6 gxf6 Nd5 f5",
+"Сицилианская защита: Ускоренный дракон|e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 g6|Nc3 Bg7 Be3 Nf6 Bc4 O-O Bb3 d6",
+"Сицилианская защита: Вариант Тайманова|e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nc6|Nc3 Qc7 Be2 a6 O-O Nf6 Be3 Bb4",
+"Сицилианская защита: Вариант Паульсена|e4 c5 Nf3 e6 d4 cxd4 Nxd4 a6|Bd3 Nf6 O-O Qc7 Qe2 d6 c4",
+"Сицилианская защита: Вариант четырёх коней|e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nf6 Nc3 Nc6|Ndb5 Bb4 a3 Bxc3+ Nxc3 d5",
+"Сицилианская защита: Вариант Чеховера|e4 c5 Nf3 d6 d4 cxd4 Qxd4|Nc6 Bb5 Bd7 Bxc6 Bxc6 Nc3 Nf6 Bg5 e6 O-O-O",
+"Сицилианская защита: Вариант Алапина|e4 c5 c3|Nf6 e5 Nd5 d4 cxd4 Nf3 Nc6 cxd4 d6 Bc4",
+"Сицилианская защита: Вариант Алапина|e4 c5 c3 d5|exd5 Qxd5 d4 Nf6 Nf3 e6 Be2 Nc6 O-O",
+"Сицилианская защита: Закрытый вариант|e4 c5 Nc3|Nc6 g3 g6 Bg2 Bg7 d3 d6 f4 e6 Nf3 Nge7 O-O O-O",
+"Сицилианская защита: Атака Гран-при|e4 c5 Nc3 Nc6 f4|g6 Nf3 Bg7 Bb5 Nd4",
+"Сицилианская защита: Вариант Россолимо|e4 c5 Nf3 Nc6 Bb5|g6 O-O Bg7 Re1 e5 b4",
+"Сицилианская защита: Московский вариант|e4 c5 Nf3 d6 Bb5+|Bd7 Bxd7+ Qxd7 c4 Nc6 Nc3 Nf6 d4",
+"Сицилианская защита: Гамбит Морра|e4 c5 d4 cxd4 c3|dxc3 Nxc3 Nc6 Nf3 d6 Bc4 e6 O-O Nf6 Qe2 Be7 Rd1 e5",
+"Французская защита|e4 e6|d4 d5",
+"Французская защита: Вариант Винавера|e4 e6 d4 d5 Nc3 Bb4|e5 c5 a3 Bxc3+ bxc3 Ne7 Qg4 Qc7",
+"Французская защита: Классический вариант|e4 e6 d4 d5 Nc3 Nf6|Bg5 Be7 e5 Nfd7 Bxe7 Qxe7 f4 O-O Nf3 c5",
+"Французская защита: Вариант Стейница|e4 e6 d4 d5 Nc3 Nf6 e5|Nfd7 f4 c5 Nf3 Nc6 Be3",
+"Французская защита: Вариант продвижения|e4 e6 d4 d5 e5|c5 c3 Nc6 Nf3 Qb6 a3 c4",
+"Французская защита: Вариант Тарраша|e4 e6 d4 d5 Nd2|c5 exd5 exd5 Ngf3 Nc6 Bb5 Bd6 O-O",
+"Французская защита: Вариант Тарраша|e4 e6 d4 d5 Nd2 Nf6|e5 Nfd7 Bd3 c5 c3 Nc6 Ne2",
+"Французская защита: Разменный вариант|e4 e6 d4 d5 exd5|exd5 Nf3 Nf6 Bd3 Bd6 O-O O-O",
+"Французская защита: Вариант Рубинштейна|e4 e6 d4 d5 Nc3 dxe4|Nxe4 Nd7 Nf3 Ngf6 Nxf6+ Nxf6",
+"Французская защита: Староиндийская атака|e4 e6 d3|d5 Nd2 Nf6 Ngf3 c5 g3 Nc6 Bg2 Be7 O-O O-O Re1",
+"Защита Каро-Канн|e4 c6|d4 d5",
+"Защита Каро-Канн: Классический вариант|e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5|Ng3 Bg6 h4 h6 Nf3 Nd7 h5 Bh7 Bd3 Bxd3 Qxd3",
+"Защита Каро-Канн: Вариант Карпова|e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nd7|Nf3 Ngf6 Nxf6+ Nxf6 c3",
+"Защита Каро-Канн: Вариант продвижения|e4 c6 d4 d5 e5|Bf5 Nf3 e6 Be2 c5 Be3",
+"Защита Каро-Канн: Разменный вариант|e4 c6 d4 d5 exd5 cxd5|Bd3 Nc6 c3 Nf6 Bf4 Bg4 Qb3",
+"Защита Каро-Канн: Атака Панова|e4 c6 d4 d5 exd5 cxd5 c4|Nf6 Nc3 e6 Nf3 Be7 cxd5 Nxd5",
+"Защита Каро-Канн: Вариант двух коней|e4 c6 Nc3 d5 Nf3|Bg4 h3 Bxf3 Qxf3 e6 d4 Nf6",
+"Защита Каро-Канн: Фантазийный вариант|e4 c6 d4 d5 f3|dxe4 fxe4 e5 Nf3 exd4 Bc4",
+"Защита Пирца|e4 d6|d4 Nf6 Nc3 g6 Be3 Bg7 Qd2 c6 f3 b5",
+"Современная защита|e4 g6|d4 Bg7 Nc3 d6 Be3 a6 Qd2 Nd7",
+"Защита Алехина|e4 Nf6|e5 Nd5 d4 d6 Nf3 Bg4 Be2 e6 O-O Be7 c4 Nb6",
+"Скандинавская защита|e4 d5|exd5 Qxd5 Nc3 Qa5 d4 Nf6 Nf3 c6 Bc4 Bf5 Bd2 e6",
+"Скандинавская защита|e4 d5 exd5 Qxd5 Nc3 Qd6|d4 Nf6 Nf3 a6 g3",
+"Скандинавская защита|e4 d5 exd5 Nf6|d4 Nxd5 c4 Nb6 Nf3 g6",
+"Защита Нимцовича|e4 Nc6|d4 d5 e5 Bf5 Nf3 e6",
+"Закрытая игра|d4 d5|",
+"Ферзевый гамбит|d4 d5 c4|",
+"Отказанный ферзевый гамбит|d4 d5 c4 e6|Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 h6 Bh4 b6",
+"Отказанный ферзевый гамбит: Разменный вариант|d4 d5 c4 e6 Nc3 Nf6 cxd5|exd5 Bg5 Be7 e3 c6 Bd3 Nbd7 Qc2 O-O Nge2",
+"Отказанный ферзевый гамбит: Защита Рагозина|d4 d5 c4 e6 Nc3 Nf6 Nf3 Bb4|cxd5 exd5 Bg5 Nbd7",
+"Защита Тарраша|d4 d5 c4 e6 Nc3 c5|cxd5 exd5 Nf3 Nc6 g3 Nf6 Bg2 Be7 O-O O-O",
+"Принятый ферзевый гамбит|d4 d5 c4 dxc4|Nf3 Nf6 e3 e6 Bxc4 c5 O-O a6",
+"Славянская защита|d4 d5 c4 c6|Nf3 Nf6 Nc3 dxc4 a4 Bf5 e3 e6 Bxc4 Bb4 O-O",
+"Славянская защита: Разменный вариант|d4 d5 c4 c6 cxd5|cxd5 Nc3 Nf6 Bf4 Nc6 e3 Bf5",
+"Полуславянская защита|d4 d5 c4 c6 Nc3 Nf6 Nf3 e6|e3 Nbd7 Bd3 dxc4 Bxc4 b5 Bd3",
+"Контргамбит Альбина|d4 d5 c4 e5|dxe5 d4 Nf3 Nc6 g3",
+"Защита Чигорина|d4 d5 c4 Nc6|Nc3 dxc4 Nf3 Nf6 e4 Bg4 Be3",
+"Лондонская система|d4 d5 Bf4|Nf6 e3 e6 Nf3 c5 c3 Nc6 Nbd2 Bd6 Bg3 O-O Bd3",
+"Лондонская система|d4 Nf6 Bf4|g6 e3 Bg7 Nf3 O-O Be2 d6 h3",
+"Лондонская система: Вариант Жобавы|d4 d5 Nc3 Nf6 Bf4|e6 e3 Bd6 Nb5",
+"Система Колле — Цукерторта|d4 d5 Nf3 Nf6 e3|e6 Bd3 c5 b3 Nc6 O-O Bd6 Bb2 O-O",
+"Атака Торре|d4 Nf6 Nf3 e6 Bg5|c5 e3 h6 Bh4 b6",
+"Атака Тромповского|d4 Nf6 Bg5|Ne4 Bf4 c5 f3 Qa5+ c3 Nf6 d5",
+"Индийская защита|d4 Nf6|c4",
+"Индийская защита|d4 Nf6 c4 e6|",
+"Староиндийская защита|d4 Nf6 c4 g6 Nc3 Bg7|e4 d6 Nf3 O-O Be2 e5 O-O Nc6 d5 Ne7",
+"Староиндийская защита: Вариант Земиша|d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f3|O-O Be3 e5 d5",
+"Староиндийская защита: Вариант фианкетто|d4 Nf6 c4 g6 Nf3 Bg7 g3|O-O Bg2 d6 O-O Nc6 Nc3 a6",
+"Защита Грюнфельда|d4 Nf6 c4 g6 Nc3 d5|cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5 Be3 Qa5 Qd2",
+"Нимцо-индийская защита|d4 Nf6 c4 e6 Nc3 Bb4|e3 O-O Bd3 d5 Nf3 c5 O-O",
+"Нимцо-индийская защита: Вариант Капабланки|d4 Nf6 c4 e6 Nc3 Bb4 Qc2|O-O a3 Bxc3+ Qxc3 b6 Bg5",
+"Новоиндийская защита|d4 Nf6 c4 e6 Nf3 b6|g3 Ba6 b3 Bb4+ Bd2 Be7 Bg2 c6 Bc3 d5",
+"Защита Боголюбова|d4 Nf6 c4 e6 Nf3 Bb4+|Bd2 Qe7 g3 Nc6 Nc3 Bxc3 Bxc3 Ne4",
+"Каталонское начало|d4 Nf6 c4 e6 g3|d5 Bg2 Be7 Nf3 O-O O-O dxc4 Qc2 a6 Qxc4 b5 Qc2 Bb7",
+"Защита Бенони|d4 Nf6 c4 c5 d5|e6 Nc3 exd5 cxd5 d6 e4 g6 Nf3 Bg7 Be2 O-O O-O",
+"Волжский гамбит|d4 Nf6 c4 c5 d5 b5|cxb5 a6 bxa6 Bxa6 Nc3 d6 e4 Bxf1 Kxf1 g6",
+"Голландская защита|d4 f5|g3 Nf6 Bg2 e6 Nf3 Be7 O-O O-O c4 d6 Nc3",
+"Голландская защита: Ленинградский вариант|d4 f5 c4 Nf6 g3 g6|Bg2 Bg7 Nf3 O-O O-O d6 Nc3",
+"Голландская защита: Каменная стена|d4 f5 c4 Nf6 g3 e6 Bg2 d5|Nf3 c6 O-O Bd6 b3 Qe7",
+"Английское начало: Обращённая сицилианская|c4 e5|Nc3 Nf6 Nf3 Nc6 g3 d5 cxd5 Nxd5 Bg2 Nb6 O-O Be7",
+"Английское начало: Вариант четырёх коней|c4 e5 Nc3 Nf6 Nf3 Nc6|e3 Bb4 Qc2 O-O",
+"Английское начало: Симметричный вариант|c4 c5|Nc3 Nc6 g3 g6 Bg2 Bg7 Nf3 Nf6 O-O O-O",
+"Английское начало: Симметричный вариант|c4 c5 Nf3 Nf6 Nc3 Nc6 g3 g6 Bg2 Bg7 O-O O-O d4|cxd4 Nxd4",
+"Английское начало: Вариант Микенаса|c4 Nf6 Nc3 e6 e4|d5 e5 d4",
+"Дебют Рети|Nf3 d5 c4|e6 g3 Nf6 Bg2 Be7 O-O O-O b3 c5",
+"Староиндийское начало|Nf3 d5 g3|Nf6 Bg2 c6 O-O Bg4 d3 Nbd7 Nbd2 e5 e4",
+];
+})(typeof globalThis !== "undefined" ? globalThis.Sokol : self.Sokol);</script>
+<script id="e-bot">(function (S) {
+"use strict";
+const { Board, parseSan, Searcher, KING, isMateScore } = S;
+const Book = {
+positions: null, names: null, errors: [],
+load() {
+if (this.positions) return;
+const pos = new Map(), names = new Map();
+for (const line of S.BOOK_DATA || []) {
+const parts = line.split("|");
+const def = parts[1].split(" ").filter(Boolean);
+const tokens = def.concat((parts[2] || "").split(" ").filter(Boolean));
+const b = new Board();
+for (let i = 0; i < tokens.length; i++) {
+const m = parseSan(b, tokens[i]);
+if (!m) { this.errors.push(parts[0] + ": " + tokens[i]); break; }
+const key = b.hashKey();
+let e = pos.get(key);
+if (!e) pos.set(key, e = new Map());
+const u = b.uci(m);
+e.set(u, (e.get(u) || 0) + 1);
+b.makeMove(m);
+if (i === def.length - 1 && parts[0]) names.set(b.hashKey(), parts[0]);
+}
+}
+this.positions = pos; this.names = names;
+},
+isBookMove(b, m) { this.load(); const e = this.positions.get(b.hashKey()); return !!(e && e.has(b.uci(m))); },
+inBook(b) { this.load(); return this.positions.has(b.hashKey()); },
+nameOf(b) { this.load(); return this.names.get(b.hashKey()) || null; },
+gameName(b) {
+this.load();
+const c = b.clone();
+let n = this.nameOf(c);
+while (!n && c.history.length) { c.unmakeMove(); n = this.nameOf(c); }
+return n;
+},
+pick(b, rnd = Math.random) {
+this.load();
+const e = this.positions.get(b.hashKey());
+if (!e || !e.size) return null;
+let total = 0;
+for (const w of e.values()) total += Math.sqrt(w);
+let r = rnd() * total;
+for (const [u, w] of e) { r -= Math.sqrt(w); if (r <= 0) return b.moveFromUci(u); }
+return null;
+},
+};
+const ANCHORS = [
+[200, 1, 260, 0.30, 2, 0], [400, 1, 190, 0.20, 4, 0], [600, 2, 140, 0.13, 4, 0], [800, 2, 100, 0.08, 6, 0],
+[1000, 3, 75, 0.05, 6, 0], [1200, 3, 55, 0.03, 8, 0], [1400, 4, 40, 0.015, 10, 0], [1600, 5, 28, 0.007, 12, 0],
+[1800, 6, 20, 0.003, 14, 0], [2000, 7, 14, 0, 16, 0], [2200, 9, 9, 0, 20, 0], [2400, 11, 6, 0, 24, 0],
+[2600, 13, 3, 0, 30, 0], [2800, 64, 0, 0, 40, 500], [3000, 64, 0, 0, 40, 1000], [3200, 64, 0, 0, 40, 2000],
+[3500, 64, 0, 0, 40, 3500],
+];
+function profile(elo) {
+elo = Math.max(200, Math.min(3500, elo | 0));
+let i = 0;
+while (i < ANCHORS.length - 2 && elo > ANCHORS[i + 1][0]) i++;
+const a = ANCHORS[i], c = ANCHORS[i + 1];
+const t = Math.max(0, Math.min(1, (elo - a[0]) / (c[0] - a[0])));
+const L = k => a[k] + (c[k] - a[k]) * t;
+const p = { elo, temperature: L(2), blunder: L(3), bookPlies: Math.round(L(4)), scoreAll: elo <= 2000 };
+if (elo >= 2800) { p.depth = 64; p.timeMs = Math.round(L(5)); p.temperature = 0; }
+else { p.depth = Math.round(L(1)); p.timeMs = 0; }
+return p;
+}
+const clampScore = s => Math.max(-1500, Math.min(1500, s));
+function softmax(list, temperature, rnd) {
+if (temperature <= 0) return list[0].move;
+const best = Math.max(...list.map(x => clampScore(x.score)));
+const w = list.map(x => Math.exp(-(best - clampScore(x.score)) / temperature));
+let r = rnd() * w.reduce((a, c) => a + c, 0);
+for (let i = 0; i < list.length; i++) { r -= w[i]; if (r <= 0) return list[i].move; }
+return list[0].move;
+}
+class Bot {
+constructor(ttBits = 20, rnd = Math.random) { this.searcher = new Searcher(ttBits); this.rnd = rnd; }
+newGame() { this.searcher.clear(); }
+choose(b, elo, onInfo) {
+const p = profile(elo), rnd = this.rnd;
+const legal = b.legalMoves();
+if (!legal.length) return { move: null };
+if (legal.length === 1) return { move: legal[0] };
+const ply = (b.fullmove - 1) * 2 + b.turn;
+if (ply < p.bookPlies && rnd() < (elo < 800 ? 0.6 : 0.95)) {
+const bm = Book.pick(b, rnd);
+if (bm) return { move: bm, book: true };
+}
+if (p.scoreAll) {
+const scored = this.searcher.scoreAllMoves(b, p.depth, 2500);
+if (!scored.length) return { move: legal[0] };
+const top = scored[0].score;
+let temperature = p.temperature, blunder = p.blunder;
+if (isMateScore(top) && top > 0) {
+if (elo >= 700) return { move: scored[0].move, score: top };
+temperature *= 0.3; blunder *= 0.3;
+} else if (top >= 300) {
+const k = top >= 800 ? 0.2 : 0.45;
+temperature *= k; blunder *= k;
+}
+if (rnd() < blunder) {
+const cand = legal.filter(m => (b.sq[m.from] & 7) !== KING);
+const list = cand.length ? cand : legal;
+return { move: list[Math.floor(rnd() * list.length)], blunder: true };
+}
+return { move: softmax(scored, temperature, rnd), score: top };
+}
+if (p.temperature > 0) {
+const r = this.searcher.search(b, { maxDepth: p.depth, multipv: 4, timeMs: 4000, onInfo });
+return { move: softmax(r.lines, p.temperature, rnd), score: r.score, depth: r.depth };
+}
+const r = this.searcher.search(b, { maxDepth: p.depth, timeMs: p.timeMs, onInfo });
+return { move: r.bestMove || legal[0], score: r.score, depth: r.depth };
+}
+}
+Object.assign(S, { Book, Bot, botProfile: profile });
+})(typeof globalThis !== "undefined" ? globalThis.Sokol : self.Sokol);</script>
+<script id="e-worker">(function (S) {
+"use strict";
+function position(msg) {
+const b = new S.Board(msg.fen || S.START_FEN);
+for (const u of msg.moves || []) {
+const m = b.moveFromUci(u);
+if (!m) break;
+b.makeMove(m);
+}
+return b;
+}
+S.engineHandle = function (state, msg, post) {
+try {
+if (msg.cmd === "init") { state.ttBits = msg.ttBits || state.ttBits; state.bot = null; return; }
+if (!state.bot) state.bot = new S.Bot(state.ttBits || 20);
+if (msg.cmd === "new") { state.bot.newGame(); return; }
+const b = position(msg);
+if (msg.cmd === "bot") {
+const r = state.bot.choose(b, msg.elo || 1500);
+post({ id: msg.id, move: r.move ? b.uci(r.move) : null, book: !!r.book, score: r.score, depth: r.depth });
+} else if (msg.cmd === "analyse") {
+const r = state.bot.searcher.search(b, { timeMs: msg.timeMs || 1000, maxDepth: msg.depth || 64, multipv: msg.multipv || 1, forceSearch: true });
+post({
+id: msg.id, depth: r.depth, nodes: r.nodes, timeMs: r.timeMs, turn: b.turn,
+lines: r.lines.map(l => ({ uci: b.uci(l.move), score: l.score, pv: l.pv.map(m => b.uci(m)) })),
+});
+}
+} catch (err) {
+post({ id: msg.id, error: String((err && err.stack) || err) });
+}
+};
+if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope) {
+const state = { ttBits: (self.SOKOL_TT_BITS | 0) || 20 };
+self.onmessage = e => S.engineHandle(state, e.data || {}, d => self.postMessage(d));
+}
+})(typeof globalThis !== "undefined" ? globalThis.Sokol : self.Sokol);</script>
+<script>(function () {
+"use strict";
+var S = window.Sokol, $ = function (i) { return document.getElementById(i); };
+var LV = [[400, "новичок"], [800, "любитель"], [1200, "середнячок"], [1600, "клубный"], [2000, "кандидат"], [2400, "мастер"], [2800, "гроссмейстер"], [3500, "максимум"]];
+var FIL = ["", "\u265F", "\u265E", "\u265D", "\u265C", "\u265B", "\u265A"], OUT = ["", "\u2659", "\u2658", "\u2657", "\u2656", "\u2655", "\u2654"], VS = "\uFE0E";
+var COL = [["#fbf8f1", "#1d1d1d"], ["#262626", "#0b0b0b"]], KEY = "sokol.router", IDS = ["e-board","e-eval","e-search","e-notation","e-book","e-bot","e-worker"];
+var b, list = [], sel = -1, busy = false, over = null, seq = 0, w = null, info = "", mstate = { ttBits: 18 };
+var sv = load() || {};
+var lvl = sv.lvl >= 0 && sv.lvl < LV.length ? sv.lvl : 3, col = sv.col >= 0 && sv.col <= 2 ? sv.col : 0, me = sv.me === 1 ? 1 : 0, flip = !!sv.flip;
+function load() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify({ lvl: lvl, col: col, me: me, flip: flip, moves: over ? [] : list.map(function (x) { return x.u; }) })); } catch (e) { } }
+function piece(p) { var t = p & 7, c = COL[p >> 3]; return '<i class="pf" style="color:' + c[0] + '">' + FIL[t] + VS + '</i><i class="po" style="color:' + c[1] + '">' + OUT[t] + VS + "</i>"; }
+function rebuild(moves) {
+b = new S.Board(S.START_FEN); list = []; over = null; sel = -1; info = "";
+for (var i = 0; i < moves.length && !over; i++) { var m = b.moveFromUci(moves[i]); if (!m) break; push(m); }
+}
+function push(m) { var san = S.toSan(b, m, S.STYLE_RU); b.makeMove(m); list.push({ u: b.uci(m), san: san }); over = b.status(); }
+function worker() {
+if (w !== null) return w;
+try {
+var code = IDS.map(function (i) { return $(i).textContent; }).join("\n;\n");
+w = new Worker(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
+w.onmessage = function (e) { reply(e.data); };
+w.onerror = function () { w = false; if (busy) { busy = false; think(); } };
+w.postMessage({ cmd: "init", ttBits: 19 });
+} catch (e) { w = false; }
+return w;
+}
+function cancel() { if (busy && w) { w.terminate(); w = null; } busy = false; seq++; }
+function think() {
+if (over || busy || b.turn === me) return;
+busy = true;
+var msg = { id: ++seq, cmd: "bot", fen: S.START_FEN, moves: list.map(function (x) { return x.u; }), elo: LV[lvl][0] }, x = worker();
+if (x) x.postMessage(msg); else setTimeout(function () { S.engineHandle(mstate, msg, reply); }, 30);
+draw();
+}
+function reply(r) {
+if (!r || r.id !== seq || !busy) return;
+busy = false;
+var m = r.move && b.moveFromUci(r.move);
+if (m) { push(m); info = "робот: " + (r.book ? "дебютная книга" : r.depth ? "глубина " + r.depth : "ход сделан"); }
+save(); draw();
+}
+function click(s) {
+if (over || busy || b.turn !== me) return;
+if (sel >= 0) {
+var ms = b.legalMoves().filter(function (m) { return m.from === sel && m.to === s; });
+if (ms.length) { sel = -1; if (ms.length > 1) promo(ms); else { push(ms[0]); after(); } return; }
+}
+var p = b.sq[s];
+sel = p && (p >> 3) === b.turn && sel !== s ? s : -1;
+draw();
+}
+function after() { info = ""; save(); draw(); setTimeout(think, 80); }
+function promo(ms) {
+var box = $("pr"); box.innerHTML = "";
+[5, 4, 3, 2].forEach(function (t) {
+var m = ms.filter(function (x) { return x.promo === t; })[0];
+if (!m) return;
+var bt = document.createElement("button");
+bt.innerHTML = '<div class="pc">' + piece(t | (me << 3)) + "</div>";
+bt.onclick = function (e) { e.stopPropagation(); box.hidden = true; push(m); after(); };
+box.appendChild(bt);
+});
+box.onclick = function () { box.hidden = true; draw(); };
+box.hidden = false;
+}
+function result() {
+var r = over.result, win = r === "1-0" ? 0 : r === "0-1" ? 1 : -1;
+return win < 0 ? "Ничья — " + over.reason : win === me ? "Победа! " + over.reason[0].toUpperCase() + over.reason.slice(1) : "Робот победил: " + over.reason;
+}
+function draw() {
+var lf = -1, lt = -1, tg = {}, ck = !over && b.inCheck() ? b.kings[b.turn] : -1, h = "";
+if (list.length) { var u = list[list.length - 1].u; lf = S.nameToSq(u.slice(0, 2)); lt = S.nameToSq(u.slice(2, 4)); }
+if (sel >= 0) b.legalMoves().forEach(function (m) { if (m.from === sel) tg[m.to] = b.sq[m.to] || m.ep ? 2 : 1; });
+for (var r = 0; r < 8; r++) for (var c = 0; c < 8; c++) {
+var rank = flip ? r : 7 - r, file = flip ? 7 - c : c, s = rank * 16 + file, p = b.sq[s];
+var cls = "s " + ((rank + file) & 1 ? "l" : "d") + (s === lf || s === lt ? " la" : "") + (s === sel ? " se" : "") + (s === ck ? " ck" : "");
+h += '<div class="' + cls + '" data-s="' + s + '">' + (c === 0 ? '<b class="cr">' + (rank + 1) + "</b>" : "") + (r === 7 ? '<b class="cf">' + "abcdefgh"[file] + "</b>" : "") +
+(p ? '<div class="pc">' + piece(p) + "</div>" : "") + (tg[s] === 1 ? '<i class="dot"></i>' : tg[s] === 2 ? '<i class="ring"></i>' : "") + "</div>";
+}
+$("bd").innerHTML = h;
+$("st").textContent = over ? result() : busy ? "Робот думает…" : b.turn === me ? (ck >= 0 ? "Шах! Ваш ход" : "Ваш ход") : "";
+$("inf").textContent = info;
+var mh = "";
+for (var i = 0; i < list.length; i += 2) mh += "<span><em>" + (i / 2 + 1) + ".</em> " + list[i].san + (list[i + 1] ? " " + list[i + 1].san : "") + "</span> ";
+$("mv").innerHTML = mh; $("mv").scrollTop = 1e9;
+}
+function newGame() {
+cancel();
+col = +$("col").value; me = col === 2 ? (Math.random() < 0.5 ? 0 : 1) : col; flip = me === 1;
+if (w) w.postMessage({ cmd: "new" });
+rebuild([]); save(); draw(); think();
+}
+function undo() {
+cancel();
+var mv = list.map(function (x) { return x.u; });
+if (!mv.length) return;
+mv.pop();
+while (mv.length && mv.length % 2 !== me) mv.pop();
+rebuild(mv); save(); draw(); think();
+}
+$("lvl").innerHTML = LV.map(function (x, i) { return '<option value="' + i + '">' + x[0] + " · " + x[1] + "</option>"; }).join("");
+$("lvl").value = lvl; $("col").value = col;
+$("lvl").onchange = function () { lvl = +this.value; save(); };
+$("col").onchange = function () { col = +this.value; save(); };
+$("new").onclick = newGame;
+$("undo").onclick = undo;
+$("flip").onclick = function () { flip = !flip; save(); draw(); };
+$("bd").onclick = function (e) { var t = e.target.closest(".s"); if (t) click(+t.getAttribute("data-s")); };
+rebuild(Array.isArray(sv.moves) ? sv.moves : []);
+draw(); think();
+})();</script>
+</body></html>
