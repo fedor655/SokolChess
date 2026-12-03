@@ -5,7 +5,7 @@
 Король ни в одном режиме не может быть взят: это проверяют тесты (`tests/`).
 
 **Скачать:** [релиз Sokol Chess Web 1.0](https://github.com/fedor655/SokolChess/releases/tag/web-v1.0.0) — игра одним файлом, версия для роутера и сервер для игры по сети.
-Это ветка `web` репозитория SokolChess. Приложение для Windows и Android (на Rust) лежит в основной ветке [main](https://github.com/fedor655/SokolChess).
+Это ветка `web` репозитория SokolChess. Приложение для Windows и Android (на C#) лежит в основной ветке [main](https://github.com/fedor655/SokolChess).
 
 | Режим | Что это |
 |---|---|
