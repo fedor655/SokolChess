@@ -4,8 +4,8 @@
 3D‑шахматы (объёмное поле) и 4D‑шахматы. Всё написано с нуля, без внешних библиотек.
 Король ни в одном режиме не может быть взят: это проверяют тесты (`tests/`).
 
-**Скачать:** [последний релиз](https://github.com/fedor655/SokolChessWeb/releases/latest) — игра одним файлом, версия для роутера и сервер для игры по сети.
-Приложение для Windows и Android (на Rust) лежит в соседнем репозитории [SokolChess](https://github.com/fedor655/SokolChess).
+**Скачать:** [релиз Sokol Chess Web 1.0](https://github.com/fedor655/SokolChess/releases/tag/web-v1.0.0) — игра одним файлом, версия для роутера и сервер для игры по сети.
+Это ветка `web` репозитория SokolChess. Приложение для Windows и Android (на Rust) лежит в основной ветке [main](https://github.com/fedor655/SokolChess).
 
 | Режим | Что это |
 |---|---|
@@ -44,14 +44,14 @@
 ## Как запустить
 
 ### Просто поиграть (без сервера)
-Скачайте **`SokolChess-offline.html`** из [релиза](https://github.com/fedor655/SokolChessWeb/releases/latest)
+Скачайте **`SokolChess-offline.html`** из [релиза](https://github.com/fedor655/SokolChess/releases/tag/web-v1.0.0)
 (или возьмите `dist/SokolChess-offline.html` из репозитория) и откройте двойным щелчком.
 Работают бот, все режимы, 3D и 4D. Это один самодостаточный файл: его можно скопировать куда угодно, хоть на флешку.
 Для игры по сети нужен сервер (ниже).
 
 ### По локальной сети (Wi‑Fi дома)
 1. Нужен [Node.js](https://nodejs.org) версии 18 или новее (LTS).
-2. Скачайте **`SokolChess-server.zip`** из [релиза](https://github.com/fedor655/SokolChessWeb/releases/latest) и распакуйте (или склонируйте репозиторий).
+2. Скачайте **`SokolChess-server.zip`** из [релиза](https://github.com/fedor655/SokolChess/releases/tag/web-v1.0.0) и распакуйте (или склонируйте ветку `web`).
 3. Запустите **`start.bat`**. Откроется браузер, а в окне сервера появится строка вида
    `В локальной сети: http://192.168.0.10:8080/ (Беспроводная сеть)`.
 4. Друзья в той же Wi‑Fi‑сети открывают этот адрес в браузере (телефон тоже подходит).
@@ -70,7 +70,7 @@
 Нужны Node.js 18+, nginx и git. Собирать ничего не нужно: готовая сборка лежит в `dist/`.
 
 ```bash
-sudo git clone https://github.com/fedor655/SokolChessWeb.git /opt/sokol-chess
+sudo git clone -b web --single-branch https://github.com/fedor655/SokolChess.git /opt/sokol-chess
 sudo cp /opt/sokol-chess/server/sokol-chess.service /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now sokol-chess
 
@@ -96,7 +96,7 @@ sudo certbot --nginx -d chess.example.com
 Бот считает в браузере того, кто открыл страницу, а роутер только раздаёт файл.
 Поэтому даже на маленьком роутере (OpenWrt/LEDE, около 512 КБ свободной памяти) доступна полная сила бота.
 
-Скачайте **`SokolChess-router.html`** из [релиза](https://github.com/fedor655/SokolChessWeb/releases/latest)
+Скачайте **`SokolChess-router.html`** из [релиза](https://github.com/fedor655/SokolChess/releases/tag/web-v1.0.0)
 (это тот же `router/chess.html`) и залейте на роутер. Пароль роутера вводите сами:
 
 ```powershell
